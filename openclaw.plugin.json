@@ -1,0 +1,91 @@
+{
+  "id": "prompt-optimizer",
+  "name": "Prompt Optimizer",
+  "description": "Adds a sparkle button to the Control UI composer that rewrites your draft into a clearer, more specific prompt before you send it.",
+  "version": "0.6.0",
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "model": {
+        "type": "string",
+        "title": "Optimizer model",
+        "description": "Optional model ref for the optimizer, e.g. provider/model. Leave empty to use the current agent's model. A different model requires plugins.entries.prompt-optimizer.llm.allowModelOverride: true."
+      },
+      "reasoning": {
+        "type": "string",
+        "title": "Optimizer effort",
+        "enum": [
+          "off",
+          "low",
+          "medium",
+          "high"
+        ],
+        "default": "off",
+        "description": "Reasoning effort for the optimizer model. Off is fastest; higher levels may improve rewrites for complex drafts."
+      },
+      "style": {
+        "type": "string",
+        "title": "Optimization style",
+        "enum": [
+          "balanced",
+          "concise",
+          "detailed"
+        ],
+        "default": "balanced",
+        "description": "How aggressively the optimizer structures and elaborates the rewritten prompt without adding new requirements."
+      },
+      "instructions": {
+        "type": "string",
+        "title": "Optimizer instructions",
+        "description": "Rules the optimizer follows when rewriting drafts (up to 4,000 characters).",
+        "maxLength": 4000
+      },
+      "showButton": {
+        "type": "boolean",
+        "title": "Show Optimize Prompt",
+        "default": true,
+        "description": "Show the Optimize prompt and Try another rewrite buttons in the Control UI composer."
+      }
+    },
+    "additionalProperties": false
+  },
+  "controlUi": {
+    "entry": "dist/control-ui/f6685ed9d8f7536d3494b32d09b5a6cce2c6509a264a765c8a5474dcd5b43bb2/index.js"
+  },
+  "uiHints": {
+    "model": {
+      "label": "Optimizer model",
+      "help": "Optional model ref for the optimizer. Requires plugins.entries.prompt-optimizer.llm.allowModelOverride: true for a model other than the current agent's.",
+      "placeholder": "provider/model"
+    },
+    "instructions": {
+      "label": "Optimizer instructions",
+      "help": "Rules the optimizer follows when rewriting drafts. Leave empty to use the built-in rules.",
+      "multiline": true
+    },
+    "style": {
+      "label": "Optimization style",
+      "help": "balanced adds structure where useful, concise keeps wording tight, detailed uses explicit Scope/Constraints/Success-criteria sections."
+    },
+    "reasoning": {
+      "label": "Optimizer effort",
+      "help": "Reasoning effort for the optimizer model; off is fastest."
+    },
+    "showButton": {
+      "label": "Show Optimize Prompt",
+      "help": "Show the Optimize prompt and Try another rewrite buttons in the Control UI composer."
+    }
+  },
+  "categories": [
+    "productivity"
+  ],
+  "recommendedPrompts": [
+    "Tighten my draft into a clear, specific prompt before I send it."
+  ],
+  "contracts": {
+    "tools": []
+  }
+}

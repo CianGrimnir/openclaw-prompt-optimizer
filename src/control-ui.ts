@@ -1,0 +1,218 @@
+import { defineControlUiPlugin, type ControlUiAction } from "openclaw/plugin-sdk/control-ui";
+import { createFeatureClient, type FeatureClientContract } from "openclaw/plugin-sdk/feature-contract";
+import type { contract } from "./contract.js";
+
+const browserContract = {
+  pluginId: "prompt-optimizer",
+  operations: { optimize: { kind: "query" }, cancel: { kind: "action" }, settings: { kind: "query" } },
+} satisfies FeatureClientContract<typeof contract>;
+
+type ComposerActionContext = Parameters<ControlUiAction["run"]>[0];
+
+async function loadRecentContext(
+  host: ComposerActionContext["host"],
+  sessionKey: string,
+  agentId?: string,
+): Promise<string | undefined> {
+  try {
+    const result = await host.request<{ messages?: unknown[] }>("chat.history", {
+      sessionKey,
+      ...(agentId ? { agentId } : {}),
+      limit: 30,
+    });
+    const messages = Array.isArray(result?.messages) ? result.messages : [];
+    const lines: string[] = [];
+    for (const raw of messages) {
+      if (!raw || typeof raw !== "object") continue;
+      const message = raw as { role?: unknown; content?: unknown };
+      if (message.role !== "user" && message.role !== "assistant") continue;
+      let text = "";
+      if (typeof message.content === "string") {
+        text = message.content;
+      } else if (Array.isArray(message.content)) {
+        text = message.content
+          .map((part) => {
+            if (!part || typeof part !== "object") return "";
+            const p = part as { type?: unknown; text?: unknown };
+            return p.type === "text" && typeof p.text === "string" ? p.text : "";
+          })
+          .filter(Boolean)
+          .join("\n");
+      }
+      text = text.trim();
+      if (!text) continue;
+      lines.push((message.role === "user" ? "User: " : "Assistant: ") + text.slice(0, 200));
+    }
+    const joined = lines.slice(-10).join("\n\n").slice(-2000);
+    return joined.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export default defineControlUiPlugin({
+  id: "prompt-optimizer",
+  activate(host) {
+    const proposals = new Map<string, string[]>();
+    const attempts = new Map<string, number>();
+    let showButton = true;
+
+    const feature = createFeatureClient<typeof contract>(browserContract, host);
+    void feature
+      .invoke("settings", {})
+      .then((settings) => {
+        showButton = settings.showButton !== false;
+        host.ui.invalidate();
+      })
+      .catch(() => {
+        // Keep the default visible state when settings cannot be read.
+      });
+
+    const beginAttempt = (sessionKey: string): number => {
+      const next = (attempts.get(sessionKey) ?? 0) + 1;
+      attempts.set(sessionKey, next);
+      return next;
+    };
+
+    const isCurrent = (sessionKey: string, attemptId: number): boolean =>
+      attempts.get(sessionKey) === attemptId;
+
+    const clearProposal = (sessionKey: string, attemptId: number): void => {
+      if (!isCurrent(sessionKey, attemptId)) return;
+      proposals.delete(sessionKey);
+      host.ui.invalidate();
+    };
+
+    const runOptimization = async (
+      context: ComposerActionContext,
+      previousSuggestions: string[] = [],
+    ): Promise<void> => {
+      const composer = context.composer;
+      if (!composer) return;
+
+      const original = composer.draft;
+      if (!original.trim()) return;
+
+      const sessionKey = context.sessionKey;
+      const attemptId = beginAttempt(sessionKey);
+      const tryingAnother = previousSuggestions.length > 0;
+      const task = composer.startTask({
+        title: tryingAnother ? "Trying another rewrite…" : "Optimizing prompt…",
+      });
+      task.update({
+        steps: [
+          {
+            label: tryingAnother ? "Writing an alternative" : "Rewriting draft",
+            state: "running",
+          },
+        ],
+      });
+
+      let removeAbortListener: (() => void) | undefined;
+      try {
+        const recentContext = await loadRecentContext(context.host, sessionKey, context.agentId);
+        if (task.signal.aborted || !isCurrent(sessionKey, attemptId)) {
+          clearProposal(sessionKey, attemptId);
+          return;
+        }
+
+        const requestId =
+          typeof globalThis.crypto?.randomUUID === "function"
+            ? globalThis.crypto.randomUUID()
+            : "po-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+        let cancelSent = false;
+        const cancelRemote = () => {
+          if (cancelSent) return;
+          cancelSent = true;
+          void context.host
+            .request("plugins.sessionAction", {
+              pluginId: "prompt-optimizer",
+              actionId: "cancel",
+              payload: { requestId },
+            })
+            .catch(() => {
+              // The connection may already be gone when the action retires.
+            });
+        };
+        task.signal.addEventListener("abort", cancelRemote, { once: true });
+        removeAbortListener = () => task.signal.removeEventListener("abort", cancelRemote);
+
+        const result = await feature.invoke(
+          "optimize",
+          {
+            draft: original,
+            requestId,
+            ...(recentContext ? { context: recentContext } : {}),
+            ...(previousSuggestions.length > 0 ? { previousSuggestions } : {}),
+          },
+          { sessionKey, agentId: context.agentId },
+        );
+
+        if (task.signal.aborted || !isCurrent(sessionKey, attemptId)) {
+          clearProposal(sessionKey, attemptId);
+          return;
+        }
+
+        if (composer.draft !== original) {
+          clearProposal(sessionKey, attemptId);
+          await task.propose(composer.draft, { title: "Draft changed while optimizing — keep your edits" });
+          clearProposal(sessionKey, attemptId);
+          return;
+        }
+
+        if (!result.changed) {
+          clearProposal(sessionKey, attemptId);
+          await task.propose(original, {
+            title: tryingAnother
+              ? "No different alternative — keep your draft"
+              : "No changes needed — draft is already clear",
+          });
+          clearProposal(sessionKey, attemptId);
+          return;
+        }
+
+        const history = proposals.get(sessionKey) ?? [];
+        proposals.set(sessionKey, [...history, result.optimized].slice(-10));
+        host.ui.invalidate();
+
+        await task.propose(result.optimized, { title: "Optimized prompt — click ↻ for another" });
+
+        clearProposal(sessionKey, attemptId);
+      } catch (error) {
+        if (!task.signal.aborted && isCurrent(sessionKey, attemptId)) {
+          task.fail(error instanceof Error ? error.message : String(error));
+        }
+      } finally {
+        removeAbortListener?.();
+      }
+    };
+
+    host.ui.registerAction({
+      id: "optimize-prompt",
+      label: "Optimize prompt",
+      icon: "pencilSparkles",
+      placement: "composer",
+      resolve: ({ draft }) => ({
+        hidden: !showButton,
+        disabled: !draft?.trim(),
+      }),
+      run: (context) => runOptimization(context),
+    });
+
+    host.ui.registerAction({
+      id: "optimize-prompt-again",
+      label: "Try another rewrite",
+      icon: "refresh",
+      placement: "composer",
+      resolve: (context) => ({
+        hidden: !showButton || !(proposals.get(context.sessionKey)?.length),
+        disabled: !context.draft?.trim(),
+      }),
+      run: (context) => {
+        const previousSuggestions = proposals.get(context.sessionKey) ?? [];
+        if (previousSuggestions.length === 0) return;
+        return runOptimization(context, previousSuggestions);
+      },
+    });
+  },
+});
