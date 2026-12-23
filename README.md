@@ -42,7 +42,7 @@ Reload the Control UI tab after installing. The **Optimize prompt** button appea
 
 Open **Settings → Plugins → Prompt Optimizer** (or /settings/plugins/prompt-optimizer).
 
-- **Optimizer model** — optional model reference such as deepseek/deepseek-flash. Leave empty to use the current agent's model. Selecting a different model requires operator opt-in:
+- **Optimizer model** — optional model reference such as provider/model. Leave empty to use the current agent's model. Selecting a different model requires operator opt-in:
 
       {
         plugins: {
