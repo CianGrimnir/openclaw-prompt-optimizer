@@ -4,7 +4,7 @@ An OpenClaw feature plugin that adds a sparkle (✨) **Optimize prompt** button 
 
 ## Features
 
-- **Composer toolbar button** — appears beside the attachment menu as a compact sparkle icon with the tooltip "Optimize prompt".
+- **Composer toolbar button** — appears beside the attachment menu as a compact sparkle icon with the tooltip "Optimize prompt". It is available in existing sessions and on the New Session page (both the chat composer and the New Session composer).
 - **Review before sending** — shows a working card ("Optimizing prompt…") and then a proposal. Nothing is sent until you choose **Use (Tab)** or **Dismiss (Escape)**.
 - **Try another rewrite** — after a proposal appears, a refresh button appears next to the sparkle button to request a different alternative. The original draft stays untouched until you accept.
 - **Undo-friendly** — accepting a proposal replaces the draft in one editor step, so Undo (or the receipt's Undo) restores your original text, including mentions.

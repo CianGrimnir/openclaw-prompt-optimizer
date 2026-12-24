@@ -2,7 +2,7 @@
   "id": "prompt-optimizer",
   "name": "Prompt Optimizer",
   "description": "Adds a sparkle button to the Control UI composer that rewrites your draft into a clearer, more specific prompt before you send it.",
-  "version": "0.6.1",
+  "version": "0.6.3",
   "activation": {
     "onStartup": true
   },
@@ -53,7 +53,7 @@
     "additionalProperties": false
   },
   "controlUi": {
-    "entry": "dist/control-ui/f6685ed9d8f7536d3494b32d09b5a6cce2c6509a264a765c8a5474dcd5b43bb2/index.js"
+    "entry": "dist/control-ui/fc6d57d6ed78acbf4aab8f38599172242326a346d79464bab46514ea427a6649/index.js"
   },
   "uiHints": {
     "model": {

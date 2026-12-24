@@ -1,5 +1,6 @@
 import { defineControlUiPlugin } from "openclaw/plugin-sdk/control-ui";
 import { createFeatureClient } from "openclaw/plugin-sdk/feature-contract";
+import { installNewSessionOptimizer } from "./new-session.js";
 const browserContract = {
     pluginId: "prompt-optimizer",
     operations: { optimize: { kind: "query" }, cancel: { kind: "action" }, settings: { kind: "query" } },
@@ -53,15 +54,33 @@ export default defineControlUiPlugin({
         const attempts = new Map();
         let showButton = true;
         const feature = createFeatureClient(browserContract, host);
+        let refreshNewSession = () => { };
         void feature
             .invoke("settings", {})
             .then((settings) => {
             showButton = settings.showButton !== false;
             host.ui.invalidate();
+            refreshNewSession();
         })
             .catch(() => {
             // Keep the default visible state when settings cannot be read.
         });
+        // The New Session page uses its own composer, which does not render
+        // registered composer actions. Mirror the Optimize prompt controls there.
+        const newSession = installNewSessionOptimizer({
+            invokeOptimize: (input) => feature.invoke("optimize", input),
+            cancelRequest: (requestId) => {
+                void host
+                    .request("plugins.sessionAction", {
+                    pluginId: "prompt-optimizer",
+                    actionId: "cancel",
+                    payload: { requestId },
+                })
+                    .catch(() => { });
+            },
+            isEnabled: () => showButton,
+        });
+        refreshNewSession = newSession.refresh;
         const beginAttempt = (sessionKey) => {
             const next = (attempts.get(sessionKey) ?? 0) + 1;
             attempts.set(sessionKey, next);

@@ -209,7 +209,7 @@ const plugin = defineFeaturePlugin({
                         purpose: "prompt-optimizer.rewrite",
                         maxTokens: 2048,
                         temperature: previousList.length > 0 ? 0.5 : 0.2,
-                        execution: { mode: "isolated-agent-runtime", timeoutMs: 30000 },
+                        execution: { mode: "isolated-agent-runtime", timeoutMs: 90000 },
                     });
                 };
                 const extract = (response) => {
